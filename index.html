@@ -131,6 +131,15 @@ label.f input:focus,label.f select:focus,label.f textarea:focus{outline:2px soli
 .exp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
 .exp .card{display:flex;flex-direction:column;gap:10px}
 .exp svg{width:100%;height:120px}
+.exp .card{position:relative}
+.pick{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;font:600 12px/1 Inter,sans-serif;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 10px 5px 6px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;z-index:1}
+.pick .bx{width:16px;height:16px;border-radius:5px;border:1.5px solid currentColor;display:inline-grid;place-items:center;transition:inherit}
+.pick .bx svg{width:11px;height:11px;opacity:0}
+.pick[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.pick[aria-pressed="true"] .bx{background:#fff;border-color:#fff;color:var(--brand)}.pick[aria-pressed="true"] .bx svg{opacity:1}
+.pick:disabled{opacity:.45;cursor:not-allowed}
+.pick:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media (min-width:1000px){.exp{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.exp .card{padding:44px 16px 16px}.exp svg{height:96px}.exp .card h2{font-size:17px;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}.exp .card .btn{padding-left:14px;padding-right:14px}}
 .badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--brand2);color:var(--brand)}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;max-width:90vw}
 .empty{text-align:center;padding:30px 10px}
@@ -710,21 +719,27 @@ async function fileChosen(e){
  }catch(err){toast("Beleg konnte nicht gespeichert werden ("+(err&&err.code||"Fehler")+")")}
 }
 $("#cam").onchange=fileChosen;$("#upl").onchange=fileChosen;
+const SELK=[["deck","Deckblatt"],["fb","Fahrtenbuch"],["rk","Reisekostenabrechnung"],["bel","Belege"]];
+function expSel(){return Object.assign({deck:true,fb:true,rk:true,bel:true,sig:true},profile.expSel||{})}
+function selList(a){return a.length>1?a.slice(0,-1).join(", ")+" und "+a[a.length-1]:(a[0]||"")}
 function vExport(C){
  const CL=checks(C),nWarn=CL.filter(i=>i.lvl==="warn").length;
- const sigBox=`<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px"><b>Unterschrift</b><br><span class="muted" style="font-size:13px">Erscheint auf der Reisekostenabrechnung im Feld „Unterschrift Aussteller“ neben dem Datum.</span>
+ const SEL=expSel(),CHK='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.3 2.3 2.3L9.5 3.6"/></svg>';
+ const pick=(k,dis)=>`<button type="button" class="pick" data-pick="${k}" aria-pressed="${SEL[k]&&!dis?"true":"false"}" ${dis?"disabled":""} title="Für das gemeinsame PDF auswählen"><span class="bx">${CHK}</span>${k==="sig"?"Einfügen":"Auswahl"}</button>`;
+ const sigBox=`<div><span class="muted" style="font-size:13px">Erscheint auf dem Deckblatt und auf der Reisekostenabrechnung im Feld „Unterschrift Aussteller“ neben dem Datum.</span>
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">${profile.sig?`<img src="${esc(profile.sig.url)}" alt="Gespeicherte Unterschrift" style="height:48px;max-width:160px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px">`:`<span class="muted" style="font-size:13px">Noch keine Unterschrift hinterlegt.</span>`}
   <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn soft" id="sigUp">⬆ ${profile.sig?"Ersetzen":"Hochladen"}</button>${profile.sig?'<button class="btn danger" id="sigDel">Löschen</button>':""}</span></div></div>`;
- const doc=(t,s,id,icon,extra="")=>`<div class="card">${icon}<h2 style="margin:0">${t}</h2><p class="muted" style="margin:0">${s}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" data-view="${id}">Ansehen</button><button class="btn" data-ex="${id}">PDF erstellen</button></div>${extra}</div>`;
+ const doc=(t,s,id,icon,extra="")=>`<div class="card">${pick(id)}${icon}<h2 style="margin:0">${t}</h2><p class="muted" style="margin:0">${s}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" data-view="${id}">Ansehen</button><button class="btn" data-ex="${id}">PDF erstellen</button></div>${extra}</div>`;
  const ic=(c)=>`<svg viewBox="0 0 200 120" aria-hidden="true"><rect x="62" y="6" width="76" height="108" rx="8" fill="var(--brand2)" stroke="var(--brand)"/>${c}</svg>`;
  $("#view").innerHTML=`<h1>Export</h1><p class="muted" style="margin-top:0">Jederzeit möglich – es wird immer der aktuelle Stand von ${MON[cur.m-1]} ${cur.y} exportiert. Auf dem Handy öffnet „Speichern“ das Teilen-Menü; dort kannst du die PDF direkt per Mail verschicken.</p>
  <div class="exp">
  ${doc("Deckblatt","Fahrtenbuch-Deckblatt mit km, Ultimo und Mängeln.","deck",ic('<rect x="72" y="18" width="56" height="14" rx="3" fill="var(--brand)"/><rect x="72" y="42" width="56" height="6" rx="2" fill="var(--soft)"/><rect x="72" y="56" width="40" height="6" rx="2" fill="var(--soft)"/><rect x="72" y="76" width="56" height="20" rx="3" fill="none" stroke="var(--soft)"/>'))}
  ${doc("Fahrtenbuch","Alle Tage mit Ziel, km und Tagesende-Stand.","fb",ic(Array.from({length:8},(_,i)=>`<rect x="72" y="${18+i*11}" width="56" height="6" rx="2" fill="${i?"var(--soft)":"var(--brand)"}" opacity="${i?.6:1}"/>`).join("")))}
- ${doc("Reisekostenabrechnung","Tagesübersicht, Konten und Gesamtsumme, A4 quer.","rk",`<svg viewBox="0 0 200 120" aria-hidden="true"><rect x="30" y="20" width="140" height="80" rx="8" fill="var(--brand2)" stroke="var(--brand)"/>${Array.from({length:6},(_,i)=>`<rect x="40" y="${30+i*10}" width="${i?90:120}" height="5" rx="2" fill="${i?"var(--soft)":"var(--brand)"}" opacity="${i?.6:1}"/>`).join("")}<rect x="136" y="40" width="24" height="50" rx="3" fill="var(--brand)" opacity=".35"/></svg>`,sigBox)}
+ ${doc("Reisekostenabrechnung","Tagesübersicht, Konten und Gesamtsumme, A4 quer.","rk",`<svg viewBox="0 0 200 120" aria-hidden="true"><rect x="30" y="20" width="140" height="80" rx="8" fill="var(--brand2)" stroke="var(--brand)"/>${Array.from({length:6},(_,i)=>`<rect x="40" y="${30+i*10}" width="${i?90:120}" height="5" rx="2" fill="${i?"var(--soft)":"var(--brand)"}" opacity="${i?.6:1}"/>`).join("")}<rect x="136" y="40" width="24" height="50" rx="3" fill="var(--brand)" opacity=".35"/></svg>`)}
  ${doc("Belege",`${C.allP.length-C.missingFoto} Fotos, je Beleg eine Seite in der gewählten Größe.`,"bel",ic('<rect x="74" y="20" width="52" height="70" rx="3" fill="#fff" stroke="var(--soft)"/><path d="M82 34h36M82 44h28M82 54h36M82 74h20" stroke="var(--soft)" stroke-width="3"/>'))}
+ <div class="card">${pick("sig",!profile.sig)}<svg viewBox="0 0 200 120" aria-hidden="true"><rect x="30" y="30" width="140" height="64" rx="8" fill="var(--brand2)" stroke="var(--brand)"/><path d="M50 74c10-18 18-22 22-14s-6 16 2 10 12-20 20-12 2 14 10 8 10-10 16-6" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round"/><path d="M48 82h104" stroke="var(--soft)" stroke-width="2"/></svg><h2 style="margin:0">Unterschrift</h2>${sigBox}</div>
  </div>
- <div class="card" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><div><b>Alle vier auf einmal</b><br><span class="muted">Ein PDF mit Deckblatt, Fahrtenbuch, Abrechnung und Belegen.</span></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" data-view="all">Ansehen</button><button class="btn ghost" data-ex="all">Gesamt-PDF erstellen</button><button class="btn send" id="shareAll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Per Mail senden</button></div></div>
+ <div class="card" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><div><b>Auswahl als ein PDF</b><br><span class="muted" id="selTxt"></span></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" data-view="sel">Ansehen</button><button class="btn ghost" data-ex="sel">PDF erstellen</button><button class="btn send" id="shareAll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Per Mail senden</button></div></div>
  <div class="card" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-color:${locked()?"var(--ok)":"var(--warn)"}">
  ${locked()?`<div><b>🔒 Monat abgeschlossen</b><br><span class="muted">am ${esc(closedTxt())}. Änderungen sind nicht mehr möglich, Exporte schon.</span></div>`
  :`<div><b>Monatsabschluss</b><br><span class="muted">Danach können keine Änderungen mehr vorgenommen werden.<br>Ein automatischer Monatsabschluss erfolgt nach 3 Monaten. <span style="white-space:nowrap">(für ${MON[cur.m-1]} ${cur.y} am ${autoAt().toLocaleDateString("de-DE")})</span></span></div><div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px"><button class="btn danger hold" id="closeM" aria-describedby="closeMh">Monatsabschluss</button><span class="muted" id="closeMh" style="font-size:12px">${nWarn?`Gedrückt halten – noch ${nWarn} offene${nWarn>1?"":"r"} Punkt${nWarn>1?"e":""} in der Prüfliste`:"Zum Abschließen gedrückt halten"}</span></div>`}</div>
@@ -734,7 +749,12 @@ ${(()=>{const E=[];C.rows.forEach(r=>{const H=r.x._hist||{};HTRACK.forEach(([k,l
  wireOd();
  document.querySelectorAll("[data-ex]").forEach(b=>b.onclick=()=>exportPdf(b.dataset.ex,b));
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>exportPdf(b.dataset.view,b,1));
- $("#shareAll").onclick=e=>exportPdf("all",e.currentTarget,2);
+ $("#shareAll").onclick=e=>exportPdf("sel",e.currentTarget,2);
+ const selUpd=()=>{const S=expSel(),ks=SELK.filter(k=>S[k[0]]);const t=$("#selTxt");
+  t.textContent=ks.length?(ks.length===4?"Alle vier Bereiche":selList(ks.map(k=>k[1])))+(S.deck||S.rk?(S.sig&&profile.sig?" · mit Unterschrift":" · ohne Unterschrift"):""):"Bitte oben mindestens einen Bereich auswählen.";
+  document.querySelectorAll('[data-ex="sel"],[data-view="sel"],#shareAll').forEach(b=>b.disabled=!ks.length)};
+ document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{const k=b.dataset.pick,S=expSel();S[k]=!S[k];profile.expSel=S;saveProfile();b.setAttribute("aria-pressed",String(S[k]));selUpd()});
+ selUpd();
  $("#sigUp").onclick=()=>{const i=$("#sigIn");i.value="";i.click()};
  const sd=$("#sigDel");if(sd)sd.onclick=()=>{const back=profile.sig;profile.sig=null;saveProfile();render();toast("Unterschrift gelöscht",()=>{profile.sig=back;saveProfile();render()})};
  const cm=$("#closeM");if(cm){const HOLD=1600;let t0=0,raf=0,done=false;
@@ -782,9 +802,9 @@ function vProfil(){
   <label class="f" style="margin-top:10px">Empfänger für die Abrechnung (Mail über Gmail)<input id="mTo" type="email" inputmode="email" autocomplete="email" placeholder="z. B. reisekosten@firma.de" value="${esc(profile.mailTo||"")}"></label>
   <label class="f">Betreff (Vorlage)<input id="mSu" value="${esc(profile.mailSubj||MAILSUBJ)}"></label>
   <label class="f">Mailtext (Vorlage)<textarea id="mTx" rows="7">${esc(profile.mailTpl||MAILTPL)}</textarea></label>
-  <p class="muted" style="font-size:12px;margin:4px 0 0">{Monat} und {Jahr} setzt die App beim Senden automatisch ein, {Name} deinen Namen aus den Stammdaten. <button type="button" id="mStd" style="background:none;border:0;padding:0;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer">Standardtext</button></p>
+  <p class="muted" style="font-size:12px;margin:4px 0 0">{Monat} und {Jahr} setzt die App beim Senden automatisch ein, {Inhalt} die ausgewählten Bereiche (z. B. „Fahrtenbuch und Reisekostenabrechnung“), {Name} deinen Namen aus den Stammdaten. <button type="button" id="mStd" style="background:none;border:0;padding:0;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer">Standardtext</button></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="gBtns"></div>
-  <p class="muted" style="font-size:11px;margin:14px 0 0">App-Stand 30.12.2026 18:09</p>
+  <p class="muted" style="font-size:11px;margin:14px 0 0">App-Stand 30.12.2026 18:24</p>
  </section>`;
  const gst=()=>{const st=$("#gSt"),bt=$("#gBtns");if(!st)return;const on=RKSYNC.on(),tok=!!RKSYNC.token(),last=RKSYNC.last();
   st.textContent=!RKSYNC.cid()?"Noch nicht eingerichtet – Client-ID aus der Google Cloud eintragen.":!on?"Nicht verbunden.":RKSYNC.busy()?"Gleiche ab …":RKSYNC.err()?"⚠ "+RKSYNC.err():tok?("✓ Verbunden"+(RKSYNC.email()?" als "+RKSYNC.email():"")+(last?" · zuletzt abgeglichen "+new Date(last).toLocaleString("de-DE"):"")+(RKSYNC.canMail()?" · Mail-Versand bereit":" · Mail-Versand noch nicht freigegeben – „Neu verbinden“ tippen")):"Anmeldung abgelaufen – bitte neu verbinden.";
@@ -988,13 +1008,19 @@ async function exportPdf(kind,btn,view){
  if(!window.jspdf){toast("PDF-Bibliothek lädt noch – bitte gleich nochmal");return}
  const old=btn.innerHTML;btn.disabled=true;btn.textContent=view?"Wird geladen …":"Wird erstellt …";
  try{
-  SIG=(kind==="rk"||kind==="all"||kind==="deck")?await sigData():null;
+  const S=expSel(),ks=kind==="sel"?SELK.map(k=>k[0]).filter(k=>S[k]):kind==="all"?["deck","fb","rk","bel"]:[kind];
+  if(!ks.length){toast("Bitte mindestens einen Bereich auswählen");btn.disabled=false;btn.innerHTML=old;return}
+  window.EXPPARTS=ks;
+  SIG=S.sig&&(ks.includes("rk")||ks.includes("deck"))?await sigData():null;
   const C=calc(),{jsPDF}=window.jspdf,ym=`${cur.y}-${String(cur.m).padStart(2,"0")}`;
   let pdf,name;
   if(kind==="deck"){pdf=new jsPDF({format:"a4"});pDeck(pdf,C);name="Deckblatt"}
   if(kind==="fb"){pdf=new jsPDF({format:"a4"});pFb(pdf,C);name="Fahrtenbuch"}
   if(kind==="rk"){pdf=new jsPDF({format:"a4",orientation:"landscape"});pRk(pdf,C);name="Reisekostenabrechnung"}
   if(kind==="bel"){pdf=new jsPDF({format:"a4"});await pBel(pdf,C,true);name="Belege"}
+  if(kind==="sel"){let first=true;for(const k of ks){const o=k==="rk"?"landscape":"portrait";if(first)pdf=new jsPDF({format:"a4",orientation:o});else if(k!=="bel")pdf.addPage("a4",o);
+    if(k==="deck")pDeck(pdf,C);if(k==="fb")pFb(pdf,C);if(k==="rk")pRk(pdf,C);if(k==="bel")await pBel(pdf,C,first);first=false}
+   name=ks.length===4?"Reisekosten_komplett":ks.map(k=>({deck:"Deckblatt",fb:"Fahrtenbuch",rk:"Reisekosten",bel:"Belege"})[k]).join("-")}
   if(kind==="all"){pdf=new jsPDF({format:"a4"});pDeck(pdf,C);pdf.addPage("a4","portrait");pFb(pdf,C);pdf.addPage("a4","landscape");pRk(pdf,C);await pBel(pdf,C,false);name="Reisekosten_komplett"}
   const blob=pdf.output("blob"),file=`${name}_${ym}_${(profile.name||"").split(",")[0].replace(/[^A-Za-zÄÖÜäöüß0-9]/g,"")||"RK"}.pdf`;
   if(view===2){btn.disabled=false;btn.innerHTML=old;return sharePdf(blob,file)}
@@ -1003,11 +1029,13 @@ async function exportPdf(kind,btn,view){
  }catch(e){console.error(e);toast("PDF konnte nicht erstellt werden")}
  btn.disabled=false;btn.innerHTML=old;
 }
-const MAILTPL="Ahoi,\n\nanbei meine Reisekostenabrechnung für {Monat} {Jahr} (Deckblatt, Fahrtenbuch, Reisekostenabrechnung und Belege).\n\nViele Grüße\n{Name}";
+const MAILTPL="Ahoi,\n\nanbei meine Reisekostenabrechnung für {Monat} {Jahr} ({Inhalt}).\n\nViele Grüße\n{Name}";
 const MAILSUBJ="Reisekostenabrechnung {Monat} {Jahr} – {Name}";
+const INH_LIT="(Deckblatt, Fahrtenbuch, Reisekostenabrechnung und Belege)";
 function nameVN(){const n=profile.name||"";return n.includes(",")?n.split(",").map(x=>x.trim()).filter(Boolean).reverse().join(" "):n}
-function fillTpl(t){return String(t).replace(/\{Monat\}/g,MON[cur.m-1]).replace(/\{Jahr\}/g,String(cur.y)).replace(/\{Name\}/g,nameVN()||"Matthias Stahlberg")}
-function toTpl(t){const m=MON[cur.m-1],y=String(cur.y),n=nameVN();let r=String(t).split(m+" "+y).join("{Monat} {Jahr}").split(m).join("{Monat}");if(n)r=r.split(n).join("{Name}");return r}
+function inhalt(){const N={deck:"Deckblatt",fb:"Fahrtenbuch",rk:"Reisekostenabrechnung",bel:"Belege"};return selList((window.EXPPARTS||["deck","fb","rk","bel"]).map(k=>N[k]))}
+function fillTpl(t){return String(t).split(INH_LIT).join("({Inhalt})").replace(/\{Inhalt\}/g,inhalt()).replace(/\{Monat\}/g,MON[cur.m-1]).replace(/\{Jahr\}/g,String(cur.y)).replace(/\{Name\}/g,nameVN()||"Matthias Stahlberg")}
+function toTpl(t){const m=MON[cur.m-1],y=String(cur.y),n=nameVN(),i=inhalt();let r=String(t);if(i)r=r.split(i).join("{Inhalt}");r=r.split(m+" "+y).join("{Monat} {Jahr}").split(m).join("{Monat}");if(n)r=r.split(n).join("{Name}");return r}
 async function sharePdf(blob,file){
  const f=new File([blob],file,{type:"application/pdf"}),title=fillTpl(profile.mailSubj||MAILSUBJ);
  const data={files:[f],title,text:fillTpl(profile.mailTpl||MAILTPL)};
