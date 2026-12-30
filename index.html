@@ -276,8 +276,12 @@ S.sendMail=async({to,subject,text,file})=>{if(!S.canMail())throw{code:"scope",me
  const bnd="rk_"+Math.random().toString(36).slice(2)+Date.now().toString(36);const pdf=u8b64(new Uint8Array(await file.arrayBuffer()));
  const mime=[`To: ${to}`,`Subject: ${hdr(subject)}`,"MIME-Version: 1.0",`Content-Type: multipart/mixed; boundary="${bnd}"`,"",`--${bnd}`,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",
   wrap(u8b64(new TextEncoder().encode(text||""))),`--${bnd}`,`Content-Type: ${file.type||"application/pdf"}; name="${hdr(file.name)}"`,`Content-Disposition: attachment; filename="${hdr(file.name)}"`,"Content-Transfer-Encoding: base64","",wrap(pdf),`--${bnd}--`,""].join("\r\n");
- try{return await (await g("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{method:"POST",headers:{"Content-Type":"message/rfc822"},body:mime})).json()}
- catch(e){if(e&&e.status===403){LS.s("gscope",(LS.g("gscope")||"").replace(GMAIL,""));ui();throw{code:"scope",message:/has not been used|disabled/i.test(e.message||"")?"Die Gmail API ist im Google-Cloud-Projekt noch nicht aktiviert":"Senden nicht erlaubt – in Stammdaten „Neu verbinden“ und das Senden erlauben"}}
+ const raw=u8b64(new TextEncoder().encode(mime)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ const viaJson=()=>g("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw})});
+ const viaUpload=()=>g("https://www.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{method:"POST",headers:{"Content-Type":"message/rfc822"},body:mime});
+ const net=e=>e instanceof TypeError||(e&&e.name==="TypeError");
+ try{const big=raw.length>4500000;let r;try{r=await (big?viaUpload():viaJson())}catch(e1){if(!net(e1))throw e1;r=await (big?viaJson():viaUpload())}return await r.json()}
+ catch(e){if(net(e))throw{code:"net",message:"Keine Verbindung zu Gmail ("+(e.message||"Netzwerkfehler")+") – Internet prüfen und erneut senden"};if(e&&e.status===403){LS.s("gscope",(LS.g("gscope")||"").replace(GMAIL,""));ui();throw{code:"scope",message:/has not been used|disabled/i.test(e.message||"")?"Die Gmail API ist im Google-Cloud-Projekt noch nicht aktiviert":"Senden nicht erlaubt – in Stammdaten „Neu verbinden“ und das Senden erlauben"}}
   if(e&&e.code==="auth")throw{code:"auth",message:"Google-Anmeldung abgelaufen – in Stammdaten „Neu verbinden“"};throw e}};
 S.dirty=()=>{if(!S.on())return;clearTimeout(timer);timer=setTimeout(()=>S.syncNow(),4000)};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")S.syncNow();else if(timer){clearTimeout(timer);S.syncNow()}});
