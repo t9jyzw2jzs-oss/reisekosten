@@ -1,0 +1,18 @@
+Reisekosten App – eigenständige Version
+=======================================
+
+Diese Dateien gehören zusammen in EINEN Ordner (bzw. ein GitHub-Repository):
+
+  index.html               die App
+  sw.js                    macht die App offline nutzbar und zeigt die Belegfotos
+  manifest.webmanifest     Name und Symbol für den Home-Bildschirm
+  icon-192.png, icon-512.png, apple-touch-icon.png
+  lib/                     PDF-Bausteine (jsPDF, pdf.js), damit nichts aus dem Internet nachgeladen werden muss
+
+Wichtig:
+- Die App muss über https:// geöffnet werden (z. B. GitHub Pages). Als Datei per Doppelklick
+  funktionieren Offline-Modus, Fotos und Google-Anmeldung nicht.
+- Die Daten liegen im Browser des jeweiligen Geräts. Auf dem iPhone hat die Home-Bildschirm-App
+  einen eigenen Speicher – Sicherungen daher IN der installierten App laden.
+- „Beleg mit Claude auslesen“ gibt es in dieser Version nicht.
+- Für den Abgleich Handy/PC wird eine eigene Google-Client-ID benötigt (Anleitung im Chat).
