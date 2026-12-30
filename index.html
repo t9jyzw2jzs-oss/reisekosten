@@ -746,7 +746,9 @@ function vProfil(){
   const n=$("#gNow");if(n)n.onclick=()=>RKSYNC.syncNow(true);
   const o=$("#gOff");if(o)o.onclick=()=>{RKSYNC.disconnect();toast("Abgleich beendet – die Daten in Google Drive bleiben erhalten")}};
  gst();RKSYNC.onChange(gst);
- $("#gCid").onchange=e=>{const v=e.target.value.trim();if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){toast("Die Client-ID endet auf .apps.googleusercontent.com");return}RKSYNC.setCid(v);gst()};
+ const cidOf=v=>{const m=/[0-9A-Za-z_-]+\.apps\.googleusercontent\.com/.exec(String(v||"").replace(/[\s\u200b-\u200f\ufeff]+/g,""));return m?m[0]:""};
+ const cidSet=(e,loud)=>{const raw=e.target.value,v=cidOf(raw);if(v){if(v!==RKSYNC.cid()){RKSYNC.setCid(v);if(raw!==v)e.target.value=v;gst();if(loud)toast("Client-ID gespeichert")}}else if(!raw.trim()){if(RKSYNC.cid()){RKSYNC.setCid("");gst()}}else if(loud)toast("Das sieht nicht nach einer Client-ID aus – sie endet auf .apps.googleusercontent.com")};
+ $("#gCid").oninput=e=>cidSet(e,false);$("#gCid").onchange=e=>cidSet(e,true);$("#gCid").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
  $("#bkSave").onclick=async e=>{const b=e.currentTarget;b.disabled=true;const l=b.textContent;b.textContent="Wird erstellt …";
   try{await flush();const B=await RKBACKUP.build(),d=new Date(),name=`Reisekosten-Sicherung ${d.toISOString().slice(0,10)}.json`,f=new File([JSON.stringify(B)],name,{type:"application/json"});
    const kb=Math.max(1,Math.round(f.size/1024));let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(_){}
