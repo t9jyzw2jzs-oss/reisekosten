@@ -780,7 +780,11 @@ function vProfil(){
   <label class="f">Google-Client-ID<input id="gCid" placeholder="…apps.googleusercontent.com" value="${esc(RKSYNC.cid())}" autocomplete="off" spellcheck="false"></label>
   <p class="muted" id="gSt" style="font-size:13px;margin:6px 0 0"></p>
   <label class="f" style="margin-top:10px">Empfänger für die Abrechnung (Mail über Gmail)<input id="mTo" type="email" inputmode="email" autocomplete="email" placeholder="z. B. reisekosten@firma.de" value="${esc(profile.mailTo||"")}"></label>
+  <label class="f">Betreff (Vorlage)<input id="mSu" value="${esc(profile.mailSubj||MAILSUBJ)}"></label>
+  <label class="f">Mailtext (Vorlage)<textarea id="mTx" rows="7">${esc(profile.mailTpl||MAILTPL)}</textarea></label>
+  <p class="muted" style="font-size:12px;margin:4px 0 0">{Monat} und {Jahr} setzt die App beim Senden automatisch ein, {Name} deinen Namen aus den Stammdaten. <button type="button" id="mStd" style="background:none;border:0;padding:0;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer">Standardtext</button></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="gBtns"></div>
+  <p class="muted" style="font-size:11px;margin:14px 0 0">App-Stand 30.12.2026 18:09</p>
  </section>`;
  const gst=()=>{const st=$("#gSt"),bt=$("#gBtns");if(!st)return;const on=RKSYNC.on(),tok=!!RKSYNC.token(),last=RKSYNC.last();
   st.textContent=!RKSYNC.cid()?"Noch nicht eingerichtet – Client-ID aus der Google Cloud eintragen.":!on?"Nicht verbunden.":RKSYNC.busy()?"Gleiche ab …":RKSYNC.err()?"⚠ "+RKSYNC.err():tok?("✓ Verbunden"+(RKSYNC.email()?" als "+RKSYNC.email():"")+(last?" · zuletzt abgeglichen "+new Date(last).toLocaleString("de-DE"):"")+(RKSYNC.canMail()?" · Mail-Versand bereit":" · Mail-Versand noch nicht freigegeben – „Neu verbinden“ tippen")):"Anmeldung abgelaufen – bitte neu verbinden.";
@@ -793,6 +797,9 @@ function vProfil(){
  const cidSet=(e,loud)=>{const raw=e.target.value,v=cidOf(raw);if(v){if(v!==RKSYNC.cid()){RKSYNC.setCid(v);if(raw!==v)e.target.value=v;gst();if(loud)toast("Client-ID gespeichert")}}else if(!raw.trim()){if(RKSYNC.cid()){RKSYNC.setCid("");gst()}}else if(loud)toast("Das sieht nicht nach einer Client-ID aus – sie endet auf .apps.googleusercontent.com")};
  $("#gCid").oninput=e=>cidSet(e,false);$("#gCid").onchange=e=>cidSet(e,true);$("#gCid").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
  $("#mTo").onchange=e=>{const v=e.target.value.trim();if(v&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){toast("Bitte eine gültige Mailadresse eintragen");return}profile.mailTo=v;saveProfile();toast(v?"Empfänger gespeichert":"Empfänger entfernt")};
+ const tplSave=()=>{const su=$("#mSu").value.trim(),tx=$("#mTx").value.replace(/\s+$/,"");profile.mailSubj=su===MAILSUBJ?"":su;profile.mailTpl=tx===MAILTPL?"":tx;saveProfile();toast("Mailvorlage gespeichert")};
+ $("#mSu").onchange=tplSave;$("#mTx").onchange=tplSave;
+ $("#mStd").onclick=()=>{$("#mSu").value=MAILSUBJ;$("#mTx").value=MAILTPL;tplSave()};
  $("#bkSave").onclick=async e=>{const b=e.currentTarget;b.disabled=true;const l=b.textContent;b.textContent="Wird erstellt …";
   try{await flush();const B=await RKBACKUP.build(),d=new Date(),name=`Reisekosten-Sicherung ${d.toISOString().slice(0,10)}.json`,f=new File([JSON.stringify(B)],name,{type:"application/json"});
    const kb=Math.max(1,Math.round(f.size/1024));let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(_){}
@@ -996,10 +1003,14 @@ async function exportPdf(kind,btn,view){
  }catch(e){console.error(e);toast("PDF konnte nicht erstellt werden")}
  btn.disabled=false;btn.innerHTML=old;
 }
+const MAILTPL="Ahoi,\n\nanbei meine Reisekostenabrechnung für {Monat} {Jahr} (Deckblatt, Fahrtenbuch, Reisekostenabrechnung und Belege).\n\nViele Grüße\n{Name}";
+const MAILSUBJ="Reisekostenabrechnung {Monat} {Jahr} – {Name}";
+function nameVN(){const n=profile.name||"";return n.includes(",")?n.split(",").map(x=>x.trim()).filter(Boolean).reverse().join(" "):n}
+function fillTpl(t){return String(t).replace(/\{Monat\}/g,MON[cur.m-1]).replace(/\{Jahr\}/g,String(cur.y)).replace(/\{Name\}/g,nameVN()||"Matthias Stahlberg")}
+function toTpl(t){const m=MON[cur.m-1],y=String(cur.y),n=nameVN();let r=String(t).split(m+" "+y).join("{Monat} {Jahr}").split(m).join("{Monat}");if(n)r=r.split(n).join("{Name}");return r}
 async function sharePdf(blob,file){
- const f=new File([blob],file,{type:"application/pdf"}),title=`Reisekostenabrechnung ${MON[cur.m-1]} ${cur.y}${profile.name?" – "+profile.name:""}`;
- const nm=(profile.name||"").includes(",")?profile.name.split(",").map(x=>x.trim()).reverse().join(" "):(profile.name||"");
- const data={files:[f],title,text:`Ahoi,\n\nanbei meine Reisekostenabrechnung für ${MON[cur.m-1]} ${cur.y} (Deckblatt, Fahrtenbuch, Reisekostenabrechnung und Belege).\n\nViele Grüße\n${nm||"Matthias Stahlberg"}`};
+ const f=new File([blob],file,{type:"application/pdf"}),title=fillTpl(profile.mailSubj||MAILSUBJ);
+ const data={files:[f],title,text:fillTpl(profile.mailTpl||MAILTPL)};
  let can=false;try{can=!!(navigator.share&&navigator.canShare&&navigator.canShare(data))}catch(e){}
  const kb=(blob.size/1048576).toFixed(1).replace(".",",");
  /* Teilen braucht einen frischen Tipp: das PDF ist jetzt fertig, deshalb ein eigener Button */
@@ -1021,9 +1032,12 @@ function gmailForm(blob,file,title,text){
  $("#sheet").innerHTML=`<div class="sheet" id="sh"><div class="panel"><h2>Per Gmail senden</h2><p class="muted" style="margin:-4px 0 0">Von ${esc(RKSYNC.email()||"deinem Google-Konto")} · Anhang: ${esc(file)}</p>
   <label class="f">An<input id="gmTo" type="email" inputmode="email" autocomplete="email" value="${esc(profile.mailTo||"")}" placeholder="name@firma.de"></label>
   <label class="f">Betreff<input id="gmSu" value="${esc(title)}"></label>
-  <label class="f">Text<textarea id="gmTx" rows="7">${esc(text)}</textarea></label>
+  <label class="f">Text<textarea id="gmTx" rows="7">${esc(text)}</textarea></label><div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn soft" id="gmTpl" style="display:none;font-size:13px;padding:6px 12px">Als Vorlage speichern</button></div>
   <p id="gmHint" hidden style="margin:10px 0 0;font-size:13px;color:#8a5a00;background:#fff6e0;border-radius:8px;padding:8px 10px"></p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn ghost" id="gmX">Zurück</button><button class="btn send prog" id="gmGo" style="--p:0"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="lbl">Senden</span></button></div></div></div>`;
  $("#gmX").onclick=()=>sharePdf(blob,file);
+ const tplChk=()=>{$("#gmTpl").style.display=$("#gmTx").value===fillTpl(profile.mailTpl||MAILTPL)&&$("#gmSu").value===fillTpl(profile.mailSubj||MAILSUBJ)?"none":""};
+ $("#gmTx").oninput=tplChk;$("#gmSu").oninput=tplChk;
+ $("#gmTpl").onclick=()=>{profile.mailTpl=toTpl($("#gmTx").value);profile.mailSubj=toTpl($("#gmSu").value);if(profile.mailTpl===MAILTPL)profile.mailTpl="";if(profile.mailSubj===MAILSUBJ)profile.mailSubj="";saveProfile();tplChk();toast("Vorlage gespeichert – künftig ändern sich nur Monat und Jahr")};
  const opened=Date.now(),key=`${mkey()}|`;let again=false,sending=false;const gb=$("#gmGo");
  const setP=(p,label)=>{gb.style.setProperty("--p",p);gb.querySelector(".lbl").textContent=label};
  gb.onclick=async e=>{e.preventDefault();if(sending)return;if(Date.now()-opened<800)return;/* Schutz vor einem durchgereichten Tipp */
