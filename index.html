@@ -132,6 +132,7 @@ label.f input:focus,label.f select:focus,label.f textarea:focus{outline:2px soli
 .exp .card{display:flex;flex-direction:column;gap:10px}
 .exp svg{width:100%;height:120px}
 .exp .card{position:relative}
+.exp .card .acts{margin-top:auto}
 .pick{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;font:600 12px/1 Inter,sans-serif;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 10px 5px 6px;cursor:pointer;transition:background .15s,color .15s,border-color .15s;z-index:1}
 .pick .bx{width:16px;height:16px;border-radius:5px;border:1.5px solid currentColor;display:inline-grid;place-items:center;transition:inherit}
 .pick .bx svg{width:11px;height:11px;opacity:0}
@@ -726,10 +727,10 @@ function vExport(C){
  const CL=checks(C),nWarn=CL.filter(i=>i.lvl==="warn").length;
  const SEL=expSel(),CHK='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.3 2.3 2.3L9.5 3.6"/></svg>';
  const pick=(k,dis)=>`<button type="button" class="pick" data-pick="${k}" aria-pressed="${SEL[k]&&!dis?"true":"false"}" ${dis?"disabled":""} title="Für das gemeinsame PDF auswählen"><span class="bx">${CHK}</span>${k==="sig"?"Einfügen":"Auswahl"}</button>`;
- const sigBox=`<div><span class="muted" style="font-size:13px">Erscheint auf dem Deckblatt und auf der Reisekostenabrechnung im Feld „Unterschrift Aussteller“ neben dem Datum.</span>
-  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">${profile.sig?`<img src="${esc(profile.sig.url)}" alt="Gespeicherte Unterschrift" style="height:48px;max-width:160px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px">`:`<span class="muted" style="font-size:13px">Noch keine Unterschrift hinterlegt.</span>`}
+ const sigBox=`<div style="display:flex;flex-direction:column;flex:1"><span class="muted" style="font-size:13px">Erscheint auf dem Deckblatt und auf der Reisekostenabrechnung im Feld „Unterschrift Aussteller“ neben dem Datum.</span>
+  <div class="acts" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">${profile.sig?`<img src="${esc(profile.sig.url)}" alt="Gespeicherte Unterschrift" style="height:48px;max-width:160px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px">`:`<span class="muted" style="font-size:13px">Noch keine Unterschrift hinterlegt.</span>`}
   <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn soft" id="sigUp">⬆ ${profile.sig?"Ersetzen":"Hochladen"}</button>${profile.sig?'<button class="btn danger" id="sigDel">Löschen</button>':""}</span></div></div>`;
- const doc=(t,s,id,icon,extra="")=>`<div class="card">${pick(id)}${icon}<h2 style="margin:0">${t}</h2><p class="muted" style="margin:0">${s}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" data-view="${id}">Ansehen</button><button class="btn" data-ex="${id}">PDF erstellen</button></div>${extra}</div>`;
+ const doc=(t,s,id,icon,extra="")=>`<div class="card">${pick(id)}${icon}<h2 style="margin:0">${t}</h2><p class="muted" style="margin:0">${s}</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" data-view="${id}">Ansehen</button><button class="btn" data-ex="${id}">PDF erstellen</button></div>${extra}</div>`;
  const ic=(c)=>`<svg viewBox="0 0 200 120" aria-hidden="true"><rect x="62" y="6" width="76" height="108" rx="8" fill="var(--brand2)" stroke="var(--brand)"/>${c}</svg>`;
  $("#view").innerHTML=`<h1>Export</h1><p class="muted" style="margin-top:0">Jederzeit möglich – es wird immer der aktuelle Stand von ${MON[cur.m-1]} ${cur.y} exportiert. Auf dem Handy öffnet „Speichern“ das Teilen-Menü; dort kannst du die PDF direkt per Mail verschicken.</p>
  <div class="exp">
@@ -804,7 +805,7 @@ function vProfil(){
   <label class="f">Mailtext (Vorlage)<textarea id="mTx" rows="7">${esc(profile.mailTpl||MAILTPL)}</textarea></label>
   <p class="muted" style="font-size:12px;margin:4px 0 0">{Monat} und {Jahr} setzt die App beim Senden automatisch ein, {Inhalt} die ausgewählten Bereiche (z. B. „Fahrtenbuch und Reisekostenabrechnung“), {Name} deinen Namen aus den Stammdaten. <button type="button" id="mStd" style="background:none;border:0;padding:0;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer">Standardtext</button></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="gBtns"></div>
-  <p class="muted" style="font-size:11px;margin:14px 0 0">App-Stand 30.12.2026 18:24</p>
+  <p class="muted" style="font-size:11px;margin:14px 0 0">App-Stand 30.12.2026 18:28</p>
  </section>`;
  const gst=()=>{const st=$("#gSt"),bt=$("#gBtns");if(!st)return;const on=RKSYNC.on(),tok=!!RKSYNC.token(),last=RKSYNC.last();
   st.textContent=!RKSYNC.cid()?"Noch nicht eingerichtet – Client-ID aus der Google Cloud eintragen.":!on?"Nicht verbunden.":RKSYNC.busy()?"Gleiche ab …":RKSYNC.err()?"⚠ "+RKSYNC.err():tok?("✓ Verbunden"+(RKSYNC.email()?" als "+RKSYNC.email():"")+(last?" · zuletzt abgeglichen "+new Date(last).toLocaleString("de-DE"):"")+(RKSYNC.canMail()?" · Mail-Versand bereit":" · Mail-Versand noch nicht freigegeben – „Neu verbinden“ tippen")):"Anmeldung abgelaufen – bitte neu verbinden.";
