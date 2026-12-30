@@ -212,7 +212,7 @@ window.RKLOCAL={IDB,PRE,clone,rid};
 /* ===== Abgleich Handy/PC über Google Drive (eigene Google-Anmeldung, Recht nur auf eigene App-Dateien) ===== */
 (function(){
 const LS={g:k=>{try{return localStorage.getItem("rk_"+k)}catch(e){return null}},s:(k,v)=>{try{v==null?localStorage.removeItem("rk_"+k):localStorage.setItem("rk_"+k,v)}catch(e){}}};
-const SCOPE="https://www.googleapis.com/auth/drive.file",API="https://www.googleapis.com/drive/v3",UP="https://www.googleapis.com/upload/drive/v3";
+const SCOPE="https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send",GMAIL="https://www.googleapis.com/auth/gmail.send",API="https://www.googleapis.com/drive/v3",UP="https://www.googleapis.com/upload/drive/v3";
 const FOLDER="Reisekosten App",DATA="reisekosten-daten.json";
 const {IDB,PRE}=window.RKLOCAL;
 let busy=false,timer=null,lastErr="",listenersUi=[];
@@ -220,18 +220,19 @@ const S={
  cid:()=>LS.g("gcid")||"",setCid:v=>LS.s("gcid",v||null),
  on:()=>LS.g("gsync")==="1",
  token:()=>{try{const t=JSON.parse(LS.g("gtok")||"null");return t&&t.exp>Date.now()+60000?t.at:null}catch(e){return null}},
- last:()=>+(LS.g("glast")||0),err:()=>lastErr,busy:()=>busy,
+ last:()=>+(LS.g("glast")||0),email:()=>LS.g("gmail")||"",
+ canMail:()=>!!S.token()&&(LS.g("gscope")||"").indexOf(GMAIL)>=0,err:()=>lastErr,busy:()=>busy,
  onChange:f=>listenersUi.push(f)};
 const ui=()=>listenersUi.forEach(f=>{try{f()}catch(e){}});
 const here=()=>location.origin+location.pathname;
 S.connect=(silent)=>{const cid=S.cid();if(!cid)return false;const st=Math.random().toString(36).slice(2);try{sessionStorage.setItem("rk_gstate",st)}catch(e){}
- const p=new URLSearchParams({client_id:cid,redirect_uri:here(),response_type:"token",scope:SCOPE,include_granted_scopes:"true",state:st});if(silent)p.set("prompt","none");
+ const p=new URLSearchParams({client_id:cid,redirect_uri:here(),response_type:"token",scope:SCOPE,include_granted_scopes:"true",state:st});if(silent){p.set("prompt","none");if(S.email())p.set("login_hint",S.email())}else p.set("prompt","select_account");
  location.href="https://accounts.google.com/o/oauth2/v2/auth?"+p.toString();return true};
-S.disconnect=()=>{LS.s("gsync",null);LS.s("gtok",null);LS.s("gfolder",null);LS.s("gfile",null);lastErr="";ui()};
+S.disconnect=()=>{LS.s("gsync",null);LS.s("gtok",null);LS.s("gscope",null);LS.s("gfolder",null);LS.s("gfile",null);lastErr="";ui()};
 /* Rückkehr von Google */
 (function(){if(!location.hash||location.hash.indexOf("access_token")<0&&location.hash.indexOf("error=")<0)return;
  const h=new URLSearchParams(location.hash.slice(1));let ok=true;try{const st=sessionStorage.getItem("rk_gstate");if(st&&h.get("state")&&h.get("state")!==st)ok=false}catch(e){}
- if(ok&&h.get("access_token")){LS.s("gtok",JSON.stringify({at:h.get("access_token"),exp:Date.now()+(+(h.get("expires_in")||3600))*1000}));LS.s("gsync","1");lastErr=""}
+ if(ok&&h.get("access_token")){LS.s("gtok",JSON.stringify({at:h.get("access_token"),exp:Date.now()+(+(h.get("expires_in")||3600))*1000}));LS.s("gsync","1");LS.s("gscope",h.get("scope")||"");LS.s("gwho","1");lastErr=""}
  else if(h.get("error")){lastErr=h.get("error")==="interaction_required"||h.get("error")==="login_required"||h.get("error")==="consent_required"?"Bitte neu mit Google verbinden":"Google-Anmeldung abgebrochen ("+h.get("error")+")"}
  history.replaceState(null,"",here()+location.search)})();
 async function g(url,opt={}){const t=S.token();if(!t)throw{code:"auth"};const r=await fetch(url,Object.assign({},opt,{headers:Object.assign({},opt.headers||{},{Authorization:"Bearer "+t})}));
@@ -248,7 +249,10 @@ async function upload(meta,blob,fileId){if(fileId){return (await g(`${UP}/files/
 const stamp=r=>r?(+(r.data&&r.data.updatedAt)||+r.ts||0):0;
 S.syncNow=async(manual)=>{if(busy||!S.on()||!navigator.onLine)return;if(!S.token()){if(manual)lastErr="Bitte neu mit Google verbinden";ui();return}
  busy=true;ui();
- try{const fid=await folder();let file=LS.g("gfile");if(!file){file=await find(DATA,fid);if(file)LS.s("gfile",file)}
+ try{if(LS.g("gwho")||!S.email()){const a=await (await g(`${API}/about?fields=user(emailAddress)`)).json();const em=(a.user&&a.user.emailAddress||"").toLowerCase();
+   if(em&&S.email()&&em!==S.email()){LS.s("gfolder",null);LS.s("gfile",null);LS.s("glast",null)}/* anderes Google-Konto: dort neu anlegen */
+   if(em)LS.s("gmail",em);LS.s("gwho",null);ui()}
+  const fid=await folder();let file=LS.g("gfile");if(!file){file=await find(DATA,fid);if(file)LS.s("gfile",file)}
   let remote={app:"Reisekosten",v:2,docs:{},blobs:{}};
   if(file){try{remote=await (await g(`${API}/files/${file}?alt=media`)).json()}catch(e){if(e&&e.status===404){LS.s("gfile",null);file=null}else throw e}remote.docs=remote.docs||{};remote.blobs=remote.blobs||{}}
   const keys=(await IDB.keys("docs")).filter(k=>typeof k==="string"&&k.startsWith(PRE)&&!k.slice(PRE.length).includes("/"));
@@ -264,6 +268,17 @@ S.syncNow=async(manual)=>{if(busy||!S.on()||!navigator.onLine)return;if(!S.token
   if(pulled.length){for(const n of pulled)await window.RKfire(PRE+n);window.dispatchEvent(new CustomEvent("rk-remote",{detail:pulled}))}
  }catch(e){lastErr=e&&e.code==="auth"?"Bitte neu mit Google verbinden":"Abgleich fehlgeschlagen: "+(e&&e.message||"unbekannt")}
  busy=false;ui()};
+/* Mail über Gmail senden (nur mit Freigabe „gmail.send“; die App kann keine Mails lesen) */
+const u8b64=u=>{let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const wrap=b=>b.replace(/.{1,76}/g,"$&\r\n");
+const hdr=t=>/^[\x20-\x7e]*$/.test(t)?t:"=?UTF-8?B?"+u8b64(new TextEncoder().encode(t))+"?=";
+S.sendMail=async({to,subject,text,file})=>{if(!S.canMail())throw{code:"scope",message:"Senden ist noch nicht freigegeben"};
+ const bnd="rk_"+Math.random().toString(36).slice(2)+Date.now().toString(36);const pdf=u8b64(new Uint8Array(await file.arrayBuffer()));
+ const mime=[`To: ${to}`,`Subject: ${hdr(subject)}`,"MIME-Version: 1.0",`Content-Type: multipart/mixed; boundary="${bnd}"`,"",`--${bnd}`,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",
+  wrap(u8b64(new TextEncoder().encode(text||""))),`--${bnd}`,`Content-Type: ${file.type||"application/pdf"}; name="${hdr(file.name)}"`,`Content-Disposition: attachment; filename="${hdr(file.name)}"`,"Content-Transfer-Encoding: base64","",wrap(pdf),`--${bnd}--`,""].join("\r\n");
+ try{return await (await g("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{method:"POST",headers:{"Content-Type":"message/rfc822"},body:mime})).json()}
+ catch(e){if(e&&e.status===403){LS.s("gscope",(LS.g("gscope")||"").replace(GMAIL,""));ui();throw{code:"scope",message:/has not been used|disabled/i.test(e.message||"")?"Die Gmail API ist im Google-Cloud-Projekt noch nicht aktiviert":"Senden nicht erlaubt – in Stammdaten „Neu verbinden“ und das Senden erlauben"}}
+  if(e&&e.code==="auth")throw{code:"auth",message:"Google-Anmeldung abgelaufen – in Stammdaten „Neu verbinden“"};throw e}};
 S.dirty=()=>{if(!S.on())return;clearTimeout(timer);timer=setTimeout(()=>S.syncNow(),4000)};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")S.syncNow();else if(timer){clearTimeout(timer);S.syncNow()}});
 addEventListener("online",()=>S.syncNow());
@@ -737,10 +752,11 @@ function vProfil(){
   <h3>Abgleich Handy/PC über Google Drive</h3>
   <label class="f">Google-Client-ID<input id="gCid" placeholder="…apps.googleusercontent.com" value="${esc(RKSYNC.cid())}" autocomplete="off" spellcheck="false"></label>
   <p class="muted" id="gSt" style="font-size:13px;margin:6px 0 0"></p>
+  <label class="f" style="margin-top:10px">Empfänger für die Abrechnung (Mail über Gmail)<input id="mTo" type="email" inputmode="email" autocomplete="email" placeholder="z. B. reisekosten@firma.de" value="${esc(profile.mailTo||"")}"></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="gBtns"></div>
  </section>`;
  const gst=()=>{const st=$("#gSt"),bt=$("#gBtns");if(!st)return;const on=RKSYNC.on(),tok=!!RKSYNC.token(),last=RKSYNC.last();
-  st.textContent=!RKSYNC.cid()?"Noch nicht eingerichtet – Client-ID aus der Google Cloud eintragen.":!on?"Nicht verbunden.":RKSYNC.busy()?"Gleiche ab …":RKSYNC.err()?"⚠ "+RKSYNC.err():tok?("✓ Verbunden"+(last?" · zuletzt abgeglichen "+new Date(last).toLocaleString("de-DE"):"")):"Anmeldung abgelaufen – bitte neu verbinden.";
+  st.textContent=!RKSYNC.cid()?"Noch nicht eingerichtet – Client-ID aus der Google Cloud eintragen.":!on?"Nicht verbunden.":RKSYNC.busy()?"Gleiche ab …":RKSYNC.err()?"⚠ "+RKSYNC.err():tok?("✓ Verbunden"+(RKSYNC.email()?" als "+RKSYNC.email():"")+(last?" · zuletzt abgeglichen "+new Date(last).toLocaleString("de-DE"):"")+(RKSYNC.canMail()?" · Mail-Versand bereit":" · Mail-Versand noch nicht freigegeben – „Neu verbinden“ tippen")):"Anmeldung abgelaufen – bitte neu verbinden.";
   bt.innerHTML=(RKSYNC.cid()?`<button class="btn ${on&&tok?"ghost":""}" id="gCon">${on&&tok?"Neu verbinden":"Mit Google verbinden"}</button>`:"")+(on&&tok?'<button class="btn soft" id="gNow">Jetzt abgleichen</button>':"")+(on?'<button class="btn danger" id="gOff">Abgleich beenden</button>':"");
   const c=$("#gCon");if(c)c.onclick=()=>{flush().then(()=>RKSYNC.connect(false))};
   const n=$("#gNow");if(n)n.onclick=()=>RKSYNC.syncNow(true);
@@ -749,6 +765,7 @@ function vProfil(){
  const cidOf=v=>{const m=/[0-9A-Za-z_-]+\.apps\.googleusercontent\.com/.exec(String(v||"").replace(/[\s\u200b-\u200f\ufeff]+/g,""));return m?m[0]:""};
  const cidSet=(e,loud)=>{const raw=e.target.value,v=cidOf(raw);if(v){if(v!==RKSYNC.cid()){RKSYNC.setCid(v);if(raw!==v)e.target.value=v;gst();if(loud)toast("Client-ID gespeichert")}}else if(!raw.trim()){if(RKSYNC.cid()){RKSYNC.setCid("");gst()}}else if(loud)toast("Das sieht nicht nach einer Client-ID aus – sie endet auf .apps.googleusercontent.com")};
  $("#gCid").oninput=e=>cidSet(e,false);$("#gCid").onchange=e=>cidSet(e,true);$("#gCid").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
+ $("#mTo").onchange=e=>{const v=e.target.value.trim();if(v&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){toast("Bitte eine gültige Mailadresse eintragen");return}profile.mailTo=v;saveProfile();toast(v?"Empfänger gespeichert":"Empfänger entfernt")};
  $("#bkSave").onclick=async e=>{const b=e.currentTarget;b.disabled=true;const l=b.textContent;b.textContent="Wird erstellt …";
   try{await flush();const B=await RKBACKUP.build(),d=new Date(),name=`Reisekosten-Sicherung ${d.toISOString().slice(0,10)}.json`,f=new File([JSON.stringify(B)],name,{type:"application/json"});
    const kb=Math.max(1,Math.round(f.size/1024));let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(_){}
@@ -966,6 +983,25 @@ async function sharePdf(blob,file){
  $("#shSave").onclick=async()=>{await savePdf(blob,file)};
  const go=$("#shGo");if(go)go.onclick=async()=>{try{await navigator.share(data);$("#sheet").innerHTML=""}catch(e){if(e&&e.name==="AbortError")return;
    toast("Teilen wurde vom Gerät abgelehnt – bitte „Speichern“ nutzen");go.remove()}};
+ if(window.RKSYNC&&RKSYNC.canMail()){const row=$("#shX").parentNode,gb=document.createElement("button");gb.className="btn send";gb.id="shGm";
+  gb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="m4 6 8 7 8-7"/></svg>Per Gmail senden';
+  row.appendChild(gb);if(go)go.className="btn ghost";const ip=row.parentNode.querySelector("p[style*='margin:12px']");
+  if(ip)ip.innerHTML="„Per Gmail senden“ verschickt das PDF direkt von <b>"+esc(RKSYNC.email()||"deinem Google-Konto")+"</b>."+(can?" Für Outlook oder Mail: „Jetzt teilen“.":"");
+  gb.onclick=()=>gmailForm(blob,file,title,data.text)}
+}
+function gmailForm(blob,file,title,text){
+ $("#sheet").innerHTML=`<div class="sheet" id="sh"><div class="panel"><h2>Per Gmail senden</h2><p class="muted" style="margin:-4px 0 0">Von ${esc(RKSYNC.email()||"deinem Google-Konto")} · Anhang: ${esc(file)}</p>
+  <label class="f">An<input id="gmTo" type="email" inputmode="email" autocomplete="email" value="${esc(profile.mailTo||"")}" placeholder="name@firma.de"></label>
+  <label class="f">Betreff<input id="gmSu" value="${esc(title)}"></label>
+  <label class="f">Text<textarea id="gmTx" rows="4">${esc(text+"\n\nViele Grüße\n"+(profile.name||""))}</textarea></label>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn ghost" id="gmX">Zurück</button><button class="btn send" id="gmGo">Senden</button></div></div></div>`;
+ $("#gmX").onclick=()=>sharePdf(blob,file);
+ $("#gmGo").onclick=async e=>{const b=e.currentTarget,to=$("#gmTo").value.trim().replace(/;/g,",");
+  if(!to||!to.split(",").every(a=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.trim()))){toast("Bitte eine gültige Empfängeradresse eintragen");$("#gmTo").focus();return}
+  b.disabled=true;b.textContent="Wird gesendet …";
+  try{await RKSYNC.sendMail({to,subject:$("#gmSu").value.trim()||title,text:$("#gmTx").value,file:new File([blob],file,{type:"application/pdf"})});
+   if(!profile.mailTo){profile.mailTo=to;saveProfile()}$("#sheet").innerHTML="";toast("Mail an "+to+" gesendet")}
+  catch(er){b.disabled=false;b.textContent="Senden";toast((er&&er.message)||"Senden fehlgeschlagen")}};
 }
 async function savePdf(blob,file){
  {if(downloads){try{const r=await downloads.save({filename:file,data:blob});toast(r.status==="delivered"?"PDF übergeben":"PDF gespeichert")}catch(e){toast(e&&e.code==="cancelled"?"Speichern abgebrochen":"Speichern nicht möglich")}}
