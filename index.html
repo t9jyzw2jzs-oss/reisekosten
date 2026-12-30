@@ -156,6 +156,21 @@ input[type=range]{accent-color:var(--brand);width:100%}
 @media(prefers-reduced-motion:reduce){.day{transition:none}.mpills .glider{transition:none}}
 @media(max-width:560px){.mpills{gap:0}.mpills button{padding:5px 7px;font-size:11px}.mpills button.on{font-size:13px;padding:5px 9px}.mpills .lg{display:none}.mpills .sh{display:inline}.month{gap:4px}}
 @media(max-width:380px){.logo{display:none}}
+.btn.prog{position:relative;overflow:hidden;isolation:isolate;min-width:168px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.prog::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(135deg,#2777A3,#1d5c80)}
+.btn.prog::after{content:"";position:absolute;left:0;top:0;bottom:0;z-index:-1;width:calc(var(--p,0)*1%);background:linear-gradient(90deg,#3d9bd1,#5cb6e8);transition:width .3s cubic-bezier(.4,0,.2,1)}
+.btn.prog.run{pointer-events:none;box-shadow:0 0 0 3px rgba(39,119,163,.18)}
+.btn.prog.run::after{background:repeating-linear-gradient(-45deg,rgba(255,255,255,.2) 0 8px,rgba(255,255,255,0) 8px 16px),linear-gradient(90deg,#3d9bd1,#5cb6e8);background-size:22.6px 22.6px,auto;animation:rkStripe .8s linear infinite}
+@keyframes rkStripe{to{background-position:22.6px 0,0 0}}
+.btn.prog .lbl{font-variant-numeric:tabular-nums;white-space:nowrap}
+.btn.prog .ic{display:inline-grid;width:18px;height:18px}.btn.prog .ic svg{grid-area:1/1;width:18px;height:18px;transition:transform .3s,opacity .3s}
+.btn.prog .ic .ok{opacity:0;transform:scale(.4)}
+.btn.prog.run .ic svg:first-child{animation:rkFly 1.1s ease-in-out infinite}
+@keyframes rkFly{50%{transform:translate(2px,-2px)}}
+.btn.prog.done{pointer-events:none}.btn.prog.done::after{width:100%;background:linear-gradient(90deg,#1f6f9e,#2b86bb);animation:none}
+.btn.prog.done .ic svg:first-child{opacity:0;transform:scale(.4)}.btn.prog.done .ic .ok{opacity:1;transform:scale(1)}
+.btn.prog.warn::before{background:linear-gradient(135deg,#1d5c80,#14425e)}
+@media (prefers-reduced-motion:reduce){.btn.prog::after,.btn.prog .ic svg{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -272,17 +287,25 @@ S.syncNow=async(manual)=>{if(busy||!S.on()||!navigator.onLine)return;if(!S.token
 const u8b64=u=>{let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const wrap=b=>b.replace(/.{1,76}/g,"$&\r\n");
 const hdr=t=>/^[\x20-\x7e]*$/.test(t)?t:"=?UTF-8?B?"+u8b64(new TextEncoder().encode(t))+"?=";
-S.sendMail=async({to,subject,text,file})=>{if(!S.canMail())throw{code:"scope",message:"Senden ist noch nicht freigegeben"};
+S.sendMail=({to,subject,text,file,onProgress})=>new Promise(async(res,rej)=>{try{if(!S.canMail())return rej({code:"scope",message:"Senden ist noch nicht freigegeben"});
  const bnd="rk_"+Math.random().toString(36).slice(2)+Date.now().toString(36);const pdf=u8b64(new Uint8Array(await file.arrayBuffer()));
  const mime=[`To: ${to}`,`Subject: ${hdr(subject)}`,"MIME-Version: 1.0",`Content-Type: multipart/mixed; boundary="${bnd}"`,"",`--${bnd}`,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",
   wrap(u8b64(new TextEncoder().encode(text||""))),`--${bnd}`,`Content-Type: ${file.type||"application/pdf"}; name="${hdr(file.name)}"`,`Content-Disposition: attachment; filename="${hdr(file.name)}"`,"Content-Transfer-Encoding: base64","",wrap(pdf),`--${bnd}--`,""].join("\r\n");
  const raw=u8b64(new TextEncoder().encode(mime)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
- const viaJson=()=>g("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw})});
- const viaUpload=()=>g("https://www.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{method:"POST",headers:{"Content-Type":"message/rfc822"},body:mime});
- const net=e=>e instanceof TypeError||(e&&e.name==="TypeError");
- try{const big=raw.length>4500000;let r;try{r=await (big?viaUpload():viaJson())}catch(e1){if(!net(e1))throw e1;r=await (big?viaJson():viaUpload())}return await r.json()}
- catch(e){if(net(e))throw{code:"net",message:"Keine Verbindung zu Gmail ("+(e.message||"Netzwerkfehler")+") – Internet prüfen und erneut senden"};if(e&&e.status===403){LS.s("gscope",(LS.g("gscope")||"").replace(GMAIL,""));ui();throw{code:"scope",message:/has not been used|disabled/i.test(e.message||"")?"Die Gmail API ist im Google-Cloud-Projekt noch nicht aktiviert":"Senden nicht erlaubt – in Stammdaten „Neu verbinden“ und das Senden erlauben"}}
-  if(e&&e.code==="auth")throw{code:"auth",message:"Google-Anmeldung abgelaufen – in Stammdaten „Neu verbinden“"};throw e}};
+ const t=S.token();if(!t)return rej({code:"auth",message:"Google-Anmeldung abgelaufen – in Stammdaten „Neu verbinden“"});
+ /* genau EIN Sendeversuch – kein automatisches Wiederholen, damit nie doppelt gesendet wird */
+ const big=raw.length>4500000,x=new XMLHttpRequest();
+ x.open("POST",big?"https://www.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media":"https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+ x.setRequestHeader("Authorization","Bearer "+t);x.setRequestHeader("Content-Type",big?"message/rfc822":"application/json");
+ x.upload.onprogress=e=>{if(e.lengthComputable&&onProgress)try{onProgress(e.loaded/e.total)}catch(_){}};
+ x.onload=()=>{let j=null;try{j=JSON.parse(x.responseText)}catch(_){}const m=j&&j.error&&j.error.message||"";
+  if(x.status>=200&&x.status<300)return res(j||{});
+  if(x.status===401){LS.s("gtok",null);ui();return rej({code:"auth",message:"Google-Anmeldung abgelaufen – in Stammdaten „Neu verbinden“"})}
+  if(x.status===403){if(/has not been used|disabled/i.test(m))return rej({code:"api",message:"Die Gmail API ist im Google-Cloud-Projekt noch nicht aktiviert"});
+   LS.s("gscope",(LS.g("gscope")||"").replace(GMAIL,""));ui();return rej({code:"scope",message:"Senden nicht erlaubt – in Stammdaten „Neu verbinden“ und das Senden erlauben"})}
+  rej({code:"http",message:"Gmail meldet einen Fehler: "+(m||("HTTP "+x.status))})};
+ x.onerror=x.ontimeout=()=>rej({code:"net",message:"Keine Antwort von Gmail. Bitte erst in Gmail unter „Gesendet“ nachsehen, ob die Mail schon raus ist, bevor du erneut sendest."});
+ x.timeout=120000;x.send(big?mime:JSON.stringify({raw}))}catch(e){rej({code:"err",message:"Senden fehlgeschlagen: "+(e&&e.message||e)})}});
 S.dirty=()=>{if(!S.on())return;clearTimeout(timer);timer=setTimeout(()=>S.syncNow(),4000)};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")S.syncNow();else if(timer){clearTimeout(timer);S.syncNow()}});
 addEventListener("online",()=>S.syncNow());
@@ -975,7 +998,8 @@ async function exportPdf(kind,btn,view){
 }
 async function sharePdf(blob,file){
  const f=new File([blob],file,{type:"application/pdf"}),title=`Reisekostenabrechnung ${MON[cur.m-1]} ${cur.y}${profile.name?" – "+profile.name:""}`;
- const data={files:[f],title,text:`Anbei meine Reisekostenabrechnung für ${MON[cur.m-1]} ${cur.y} (Deckblatt, Fahrtenbuch, Reisekostenabrechnung und Belege).`};
+ const nm=(profile.name||"").includes(",")?profile.name.split(",").map(x=>x.trim()).reverse().join(" "):(profile.name||"");
+ const data={files:[f],title,text:`Ahoi,\n\nanbei meine Reisekostenabrechnung für ${MON[cur.m-1]} ${cur.y} (Deckblatt, Fahrtenbuch, Reisekostenabrechnung und Belege).\n\nViele Grüße\n${nm||"Matthias Stahlberg"}`};
  let can=false;try{can=!!(navigator.share&&navigator.canShare&&navigator.canShare(data))}catch(e){}
  const kb=(blob.size/1048576).toFixed(1).replace(".",",");
  /* Teilen braucht einen frischen Tipp: das PDF ist jetzt fertig, deshalb ein eigener Button */
@@ -997,15 +1021,26 @@ function gmailForm(blob,file,title,text){
  $("#sheet").innerHTML=`<div class="sheet" id="sh"><div class="panel"><h2>Per Gmail senden</h2><p class="muted" style="margin:-4px 0 0">Von ${esc(RKSYNC.email()||"deinem Google-Konto")} · Anhang: ${esc(file)}</p>
   <label class="f">An<input id="gmTo" type="email" inputmode="email" autocomplete="email" value="${esc(profile.mailTo||"")}" placeholder="name@firma.de"></label>
   <label class="f">Betreff<input id="gmSu" value="${esc(title)}"></label>
-  <label class="f">Text<textarea id="gmTx" rows="4">${esc(text+"\n\nViele Grüße\n"+(profile.name||""))}</textarea></label>
-  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn ghost" id="gmX">Zurück</button><button class="btn send" id="gmGo">Senden</button></div></div></div>`;
+  <label class="f">Text<textarea id="gmTx" rows="7">${esc(text)}</textarea></label>
+  <p id="gmHint" hidden style="margin:10px 0 0;font-size:13px;color:#8a5a00;background:#fff6e0;border-radius:8px;padding:8px 10px"></p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn ghost" id="gmX">Zurück</button><button class="btn send prog" id="gmGo" style="--p:0"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="lbl">Senden</span></button></div></div></div>`;
  $("#gmX").onclick=()=>sharePdf(blob,file);
- $("#gmGo").onclick=async e=>{const b=e.currentTarget,to=$("#gmTo").value.trim().replace(/;/g,",");
+ const opened=Date.now(),key=`${mkey()}|`;let again=false,sending=false;const gb=$("#gmGo");
+ const setP=(p,label)=>{gb.style.setProperty("--p",p);gb.querySelector(".lbl").textContent=label};
+ gb.onclick=async e=>{e.preventDefault();if(sending)return;if(Date.now()-opened<800)return;/* Schutz vor einem durchgereichten Tipp */
+  const to=$("#gmTo").value.trim().replace(/;/g,",");
   if(!to||!to.split(",").every(a=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.trim()))){toast("Bitte eine gültige Empfängeradresse eintragen");$("#gmTo").focus();return}
-  b.disabled=true;b.textContent="Wird gesendet …";
-  try{await RKSYNC.sendMail({to,subject:$("#gmSu").value.trim()||title,text:$("#gmTx").value,file:new File([blob],file,{type:"application/pdf"})});
-   if(!profile.mailTo){profile.mailTo=to;saveProfile()}$("#sheet").innerHTML="";toast("Mail an "+to+" gesendet")}
-  catch(er){b.disabled=false;b.textContent="Senden";toast((er&&er.message)||"Senden fehlgeschlagen")}};
+  let log={};try{log=JSON.parse(localStorage.getItem("rk_gsent")||"{}")}catch(_){}const k=key+to.toLowerCase(),prev=+log[k]||0;
+  if(prev&&Date.now()-prev<24*3600e3&&!again){again=true;gb.classList.add("warn");setP(0,"Trotzdem erneut senden");
+   $("#gmHint").textContent=`Diese Abrechnung wurde am ${new Date(prev).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} Uhr schon an ${to} gesendet.`;$("#gmHint").hidden=false;return}
+  sending=true;gb.classList.remove("warn");gb.classList.add("run");$("#gmX").disabled=true;setP(4,"Wird vorbereitet …");
+  let shown=4,real=false,up=false;const t0=Date.now();const tick=setInterval(()=>{if(real)return;shown+=(88-shown)*0.035;gb.style.setProperty("--p",shown.toFixed(1));if(!up&&Date.now()-t0>500)gb.querySelector(".lbl").textContent="Wird gesendet …"},120);
+  try{await RKSYNC.sendMail({to,subject:$("#gmSu").value.trim()||title,text:$("#gmTx").value,file:new File([blob],file,{type:"application/pdf"}),
+     onProgress:f=>{if(f<1)real=true;else{real=false;up=true}shown=Math.max(shown,12+Math.round(f*76));setP(shown,f<1?`Wird gesendet … ${Math.round(f*100)} %`:"Wird zugestellt …")}});
+   clearInterval(tick);setP(100,"Gesendet");gb.classList.add("done");
+   log[k]=Date.now();try{localStorage.setItem("rk_gsent",JSON.stringify(log))}catch(_){}
+   if(!profile.mailTo){profile.mailTo=to;saveProfile()}
+   setTimeout(()=>{$("#sheet").innerHTML="";toast("Mail an "+to+" gesendet")},1100)}
+  catch(er){clearInterval(tick);sending=false;gb.classList.remove("run");$("#gmX").disabled=false;setP(0,"Senden");toast((er&&er.message)||"Senden fehlgeschlagen")}};
 }
 async function savePdf(blob,file){
  {if(downloads){try{const r=await downloads.save({filename:file,data:blob});toast(r.status==="delivered"?"PDF übergeben":"PDF gespeichert")}catch(e){toast(e&&e.code==="cancelled"?"Speichern abgebrochen":"Speichern nicht möglich")}}
